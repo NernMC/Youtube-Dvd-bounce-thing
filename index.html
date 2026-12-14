@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Bouncing YouTube Subscribe Buttons</title>
+  <title>Bouncing YouTube Subscribe Buttons (Chain Reaction)</title>
   <style>
     body {
       margin: 0;
@@ -139,6 +139,14 @@
       subbedLabel.textContent = items.filter(b => b.subscribed).length;
     }
 
+    function setSubscribed(b, state) {
+      if (b.subscribed === state) return;
+      b.subscribed = state;
+      b.w = state ? 168 : 152;
+      // Keep button inside screen bounds when its width expands
+      if (b.x + b.w > W) b.x = W - b.w;
+    }
+
     function randomColor(exclude) {
       if (exclude === null) return '#ff0000';
       let c = exclude;
@@ -178,12 +186,10 @@
       const mx = e.clientX;
       const my = e.clientY;
 
-      // Check top-most buttons first
       for (let i = items.length - 1; i >= 0; i--) {
         const b = items[i];
         if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
-          b.subscribed = !b.subscribed;
-          b.w = b.subscribed ? 168 : 152;
+          setSubscribed(b, !b.subscribed);
           updateStats();
           return;
         }
@@ -211,15 +217,12 @@
     function drawBellIcon(cx, cy) {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      // Bell dome
       ctx.arc(cx, cy - 2, 6, Math.PI, 0, false);
-      // Bell flare
       ctx.lineTo(cx + 8, cy + 5);
       ctx.lineTo(cx - 8, cy + 5);
       ctx.closePath();
       ctx.fill();
 
-      // Bell clapper
       ctx.beginPath();
       ctx.arc(cx, cy + 7.5, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -249,8 +252,10 @@
         }
       }
 
-      // Button-to-button collisions
+      // Button-to-button collisions + Subscribed chain reaction
       if (collide && speed > 0) {
+        let statsChanged = false;
+
         for (let i = 0; i < items.length; i++) {
           for (let j = i + 1; j < items.length; j++) {
             const a = items[i];
@@ -270,14 +275,24 @@
 
               a.color = randomColor(a.color);
               b.color = randomColor(b.color);
+
+              // Spread "Subscribed" status on impact
+              if (a.subscribed && !b.subscribed) {
+                setSubscribed(b, true);
+                statsChanged = true;
+              } else if (b.subscribed && !a.subscribed) {
+                setSubscribed(a, true);
+                statsChanged = true;
+              }
             }
           }
         }
+
+        if (statsChanged) updateStats();
       }
 
       // Draw Buttons
       for (const b of items) {
-        // Pill background: YouTube dark gray when subscribed, vibrant color otherwise
         ctx.fillStyle = b.subscribed ? '#272727' : b.color;
         drawRoundRect(b.x, b.y, b.w, b.h, 23);
         ctx.fill();
@@ -295,7 +310,6 @@
           ctx.textBaseline = 'middle';
           ctx.fillText('Subscribed', b.x + 42, b.y + b.h / 2 + 1);
         } else {
-          // White Play Triangle Icon
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
           ctx.moveTo(b.x + 20, b.y + 15);
@@ -304,7 +318,6 @@
           ctx.closePath();
           ctx.fill();
 
-          // "Subscribe" Label
           ctx.font = 'bold 18px Roboto, Arial, sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
