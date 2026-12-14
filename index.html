@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bouncing YouTube Subscribe Buttons</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0d0d0d;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, Roboto, Arial, sans-serif;
+      color: white;
+      user-select: none;
+    }
+    #panel {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      background: #1c1c1c;
+      border: 1px solid #383838;
+      border-radius: 10px;
+      padding: 14px;
+      width: 280px;
+      z-index: 10;
+    }
+    .buttons {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    button {
+      flex: 1;
+      background: #ff0000;
+      color: white;
+      border: none;
+      padding: 7px;
+      border-radius: 5px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #cc0000;
+    }
+    button.alt {
+      background: #374151;
+    }
+    button.alt:hover {
+      background: #4b5563;
+    }
+    .control {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    input[type="range"] {
+      width: 120px;
+      accent-color: #ff0000;
+    }
+    input[type="checkbox"] {
+      accent-color: #ff0000;
+    }
+    .info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #aaa;
+      border-top: 1px solid #333;
+      padding-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="panel">
+    <div class="buttons">
+      <button id="add1">+1 Sub</button>
+      <button id="add10" class="alt">+10</button>
+      <button id="add100" class="alt">+100</button>
+      <button id="reset" class="alt">Reset</button>
+    </div>
+
+    <div class="control">
+      <span>Speed:</span>
+      <input type="range" id="speed" min="0" max="15" step="0.5" value="3">
+      <strong id="speedLabel">3x</strong>
+    </div>
+
+    <div class="control">
+      <label for="bounce">Bounce off each other</label>
+      <input type="checkbox" id="bounce" checked>
+    </div>
+
+    <div class="info">
+      <span>Buttons: <b id="count" style="color:#fff">1</b></span>
+      <span>Subbed: <b id="subbed" style="color:#fff">0</b></span>
+      <span>Corners: <b id="corners" style="color:#fff">0</b></span>
+    </div>
+  </div>
+
+  <canvas id="screen"></canvas>
+
+  <script>
+    const canvas = document.getElementById('screen');
+    const ctx = canvas.getContext('2d');
+
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+    window.onresize = () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    };
+
+    const colors = ['#ff0000', '#ff0055', '#00aaff', '#ffaa00', '#aa00ff', '#00cc66'];
+    let speed = 3;
+    let collide = true;
+    let corners = 0;
+    let items = [];
+
+    const speedInput = document.getElementById('speed');
+    const speedLabel = document.getElementById('speedLabel');
+    const bounceInput = document.getElementById('bounce');
+    const countLabel = document.getElementById('count');
+    const subbedLabel = document.getElementById('subbed');
+    const cornersLabel = document.getElementById('corners');
+
+    speedInput.oninput = () => {
+      speed = parseFloat(speedInput.value);
+      speedLabel.textContent = speed + 'x';
+    };
+
+    bounceInput.onchange = () => {
+      collide = bounceInput.checked;
+    };
+
+    function updateStats() {
+      countLabel.textContent = items.length;
+      subbedLabel.textContent = items.filter(b => b.subscribed).length;
+    }
+
+    function randomColor(exclude) {
+      if (exclude === null) return '#ff0000';
+      let c = exclude;
+      while (c === exclude) {
+        c = colors[Math.floor(Math.random() * colors.length)];
+      }
+      return c;
+    }
+
+    function createSubButton(x, y) {
+      const w = 152, h = 46;
+      items.push({
+        w,
+        h,
+        x: x !== undefined ? Math.max(0, Math.min(W - w, x - w / 2)) : Math.random() * (W - w),
+        y: y !== undefined ? Math.max(0, Math.min(H - h, y - h / 2)) : Math.random() * (H - h),
+        vx: Math.random() < 0.5 ? 1 : -1,
+        vy: Math.random() < 0.5 ? 1 : -1,
+        color: randomColor(null),
+        subscribed: false
+      });
+      updateStats();
+    }
+
+    document.getElementById('add1').onclick = () => createSubButton();
+    document.getElementById('add10').onclick = () => { for (let i = 0; i < 10; i++) createSubButton(); };
+    document.getElementById('add100').onclick = () => { for (let i = 0; i < 100; i++) createSubButton(); };
+    document.getElementById('reset').onclick = () => {
+      items = [];
+      corners = 0;
+      cornersLabel.textContent = '0';
+      createSubButton();
+    };
+
+    // Click a flying button to toggle "Subscribed", or empty canvas to spawn a new one
+    canvas.onmousedown = (e) => {
+      const mx = e.clientX;
+      const my = e.clientY;
+
+      // Check top-most buttons first
+      for (let i = items.length - 1; i >= 0; i--) {
+        const b = items[i];
+        if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+          b.subscribed = !b.subscribed;
+          b.w = b.subscribed ? 168 : 152;
+          updateStats();
+          return;
+        }
+      }
+
+      createSubButton(mx, my);
+    };
+
+    createSubButton();
+
+    function drawRoundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function drawBellIcon(cx, cy) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      // Bell dome
+      ctx.arc(cx, cy - 2, 6, Math.PI, 0, false);
+      // Bell flare
+      ctx.lineTo(cx + 8, cy + 5);
+      ctx.lineTo(cx - 8, cy + 5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bell clapper
+      ctx.beginPath();
+      ctx.arc(cx, cy + 7.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function frame() {
+      ctx.fillStyle = '#0d0d0d';
+      ctx.fillRect(0, 0, W, H);
+
+      // Move and wall-bounce
+      for (const b of items) {
+        b.x += b.vx * speed;
+        b.y += b.vy * speed;
+
+        let hitX = false, hitY = false;
+
+        if (b.x <= 0) { b.x = 0; b.vx = 1; hitX = true; }
+        else if (b.x + b.w >= W) { b.x = W - b.w; b.vx = -1; hitX = true; }
+
+        if (b.y <= 0) { b.y = 0; b.vy = 1; hitY = true; }
+        else if (b.y + b.h >= H) { b.y = H - b.h; b.vy = -1; hitY = true; }
+
+        if (hitX || hitY) b.color = randomColor(b.color);
+        if (hitX && hitY) {
+          corners++;
+          cornersLabel.textContent = corners;
+        }
+      }
+
+      // Button-to-button collisions
+      if (collide && speed > 0) {
+        for (let i = 0; i < items.length; i++) {
+          for (let j = i + 1; j < items.length; j++) {
+            const a = items[i];
+            const b = items[j];
+
+            if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) {
+              const ox = Math.min(a.x + a.w - b.x, b.x + b.w - a.x);
+              const oy = Math.min(a.y + a.h - b.y, b.y + b.h - a.y);
+
+              if (ox < oy) {
+                if (a.x < b.x) { a.x -= ox / 2; b.x += ox / 2; a.vx = -1; b.vx = 1; }
+                else { a.x += ox / 2; b.x -= ox / 2; a.vx = 1; b.vx = -1; }
+              } else {
+                if (a.y < b.y) { a.y -= oy / 2; b.y += oy / 2; a.vy = -1; b.vy = 1; }
+                else { a.y += oy / 2; b.y -= oy / 2; a.vy = 1; b.vy = -1; }
+              }
+
+              a.color = randomColor(a.color);
+              b.color = randomColor(b.color);
+            }
+          }
+        }
+      }
+
+      // Draw Buttons
+      for (const b of items) {
+        // Pill background: YouTube dark gray when subscribed, vibrant color otherwise
+        ctx.fillStyle = b.subscribed ? '#272727' : b.color;
+        drawRoundRect(b.x, b.y, b.w, b.h, 23);
+        ctx.fill();
+
+        if (b.subscribed) {
+          ctx.strokeStyle = '#444444';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          drawBellIcon(b.x + 25, b.y + b.h / 2);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 17px Roboto, Arial, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Subscribed', b.x + 42, b.y + b.h / 2 + 1);
+        } else {
+          // White Play Triangle Icon
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(b.x + 20, b.y + 15);
+          ctx.lineTo(b.x + 20, b.y + 31);
+          ctx.lineTo(b.x + 34, b.y + 23);
+          ctx.closePath();
+          ctx.fill();
+
+          // "Subscribe" Label
+          ctx.font = 'bold 18px Roboto, Arial, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Subscribe', b.x + 44, b.y + b.h / 2 + 1);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    frame();
+  </script>
+</body>
+</html>
